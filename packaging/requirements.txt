@@ -1,0 +1,4 @@
+# Needed only to build TOOB.exe
+pyinstaller>=6.10
+# TOOB in its own window (BSD), through .NET (MIT)
+pywebview>=6.2,<7

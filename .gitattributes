@@ -1,0 +1,5 @@
+# Windows scripts need Windows line endings, shell scripts must not have them
+*.bat text eol=crlf
+*.sh text eol=lf
+*.xz binary
+*.woff2 binary

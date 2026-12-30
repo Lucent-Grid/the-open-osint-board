@@ -1,0 +1,18 @@
+# HTTPS for a team TOOB server (https://caddyserver.com)
+#
+# 1. Change toob.lan to this server's name or LAN IP address.
+# 2. Start TOOB normally. It stays on 127.0.0.1, so HTTPS is the only way in.
+# 3. In this folder run:  caddy run
+# 4. Allow TCP 443 (and 80 for the redirect) in the firewall, from your LAN only.
+#
+# "tls internal" makes Caddy issue its own certificate. Browsers warn until you
+# install Caddy's root certificate on each workstation:
+#   Linux:    ~/.local/share/caddy/pki/authorities/local/root.crt
+#   Windows:  %AppData%\Caddy\pki\authorities\local\root.crt
+
+toob.lan {
+	tls internal
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:5000
+}

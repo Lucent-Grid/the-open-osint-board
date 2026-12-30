@@ -1,186 +1,65 @@
 #!/usr/bin/env bash
-
 # ================================================================
-# The Open OSINT Board — Linux/macOS Startup Script
-# Compatible: Ubuntu 20.04+, Debian 11+, macOS 12+
-# Requires: Python 3.8 or higher
+# The Open OSINT Board — Linux/macOS launcher
+# Requires: Python 3.9+.  Network scanning also needs nmap.
+#
+#   ./start.sh                     run on this computer
+#   sudo ./start.sh                same, plus OS detection and passive capture
+#   ./start.sh --no-browser        headless server
+#   ./start.sh --create-admin bob  create an admin account from the terminal
+#   ./start.sh --help              all options
 # ================================================================
-
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACKEND="$SCRIPT_DIR/backend"
-FRONTEND="$SCRIPT_DIR/frontend/index.html"
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BACKEND="$DIR/backend"
+VENV="$BACKEND/.venv"
 
-# ── Colours ─────────────────────────────────────────────────────
-GREEN='\033[0;32m'
-CYAN='\033[0;36m'
-YELLOW='\033[1;33m'
-RED='\033[0;31m'
-RESET='\033[0m'
+say()  { printf '\033[0;36m[*]\033[0m %s\n' "$*"; }
+fail() { printf '\033[0;31m[!]\033[0m %s\n' "$*" >&2; exit 1; }
 
-echo ""
-echo "  +==================================================+"
-echo "  |        The Open OSINT Board — OSINT Dashboard    |"
-echo "  +==================================================+"
-echo ""
+[ -f "$BACKEND/server.py" ]          || fail "backend/server.py not found next to start.sh"
+[ -f "$DIR/frontend/index.html" ]    || fail "frontend/index.html not found next to start.sh"
 
-# ── Check frontend exists ────────────────────────────────────────
-if [ ! -f "$FRONTEND" ]; then
-    echo -e "${RED}[!] ERROR: frontend/index.html not found.${RESET}"
-    echo "    Make sure your folder structure is:"
-    echo "      toob/"
-    echo "        start.sh"
-    echo "        backend/server.py"
-    echo "        frontend/index.html"
-    echo ""
-    exit 1
-fi
-
-# ── Check backend exists ─────────────────────────────────────────
-if [ ! -f "$BACKEND/server.py" ]; then
-    echo -e "${RED}[!] ERROR: backend/server.py not found.${RESET}"
-    exit 1
-fi
-
-# ── Find Python 3.8+ ─────────────────────────────────────────────
-echo -e "${CYAN}[*] Checking for Python 3.8+...${RESET}"
-PYTHON=""
-
-for candidate in python3 python python3.12 python3.11 python3.10 python3.9 python3.8; do
-    if command -v "$candidate" &>/dev/null; then
-        version=$("$candidate" --version 2>&1 | awk '{print $2}')
-        major=$(echo "$version" | cut -d. -f1)
-        minor=$(echo "$version" | cut -d. -f2)
-        if [ "$major" -ge 3 ] && [ "$minor" -ge 8 ]; then
-            PYTHON="$candidate"
-            echo -e "    ${GREEN}Found: Python $version using '$PYTHON'${RESET}"
-            break
-        fi
+# ── Python 3.9+ ──────────────────────────────────────────────────
+PY=""
+for c in python3 python3.14 python3.13 python3.12 python3.11 python3.10 python3.9 python; do
+    if command -v "$c" >/dev/null 2>&1 && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+        PY="$c"; break
     fi
 done
+[ -n "$PY" ] || fail "Python 3.9+ not found. Debian/Ubuntu: sudo apt install python3 python3-venv   macOS: brew install python3"
 
-if [ -z "$PYTHON" ]; then
-    echo -e "${RED}[!] Python 3.8+ not found. Please install it:${RESET}"
-    echo ""
-    echo "    Ubuntu/Debian:  sudo apt install python3 python3-pip"
-    echo "    Fedora/RHEL:    sudo dnf install python3 python3-pip"
-    echo "    macOS:          brew install python3"
-    echo "    Or download from: https://www.python.org/downloads/"
-    echo ""
-    exit 1
+# ── Private environment (does not touch system packages) ─────────
+if ! "$VENV/bin/python" -m pip --version >/dev/null 2>&1; then
+    say "Creating Python environment (first run only)..."
+    rm -rf "$VENV"
+    "$PY" -m venv "$VENV" || fail "Could not create the environment. Debian/Ubuntu: sudo apt install python3-venv"
 fi
-echo ""
-
-# ── Install/verify dependencies ──────────────────────────────────
-echo -e "${CYAN}[*] Installing/checking dependencies...${RESET}"
-"$PYTHON" -m pip install --upgrade pip --quiet 2>/dev/null || true
-
-if ! "$PYTHON" -m pip install -r "$BACKEND/requirements.txt" --quiet 2>/dev/null; then
-    echo "    [!] pip install failed. Trying with --user flag..."
-    "$PYTHON" -m pip install -r "$BACKEND/requirements.txt" --quiet --user 2>/dev/null || {
-        echo -e "${RED}    [!] Dependency install failed. Try running manually:${RESET}"
-        echo "        $PYTHON -m pip install -r $BACKEND/requirements.txt"
-        exit 1
-    }
-fi
-echo -e "    ${GREEN}[OK] Dependencies ready${RESET}"
-echo ""
-
-# ── Free up port 5000 if occupied ────────────────────────────────
-echo -e "${CYAN}[*] Checking port 5000...${RESET}"
-if command -v lsof &>/dev/null; then
-    PIDS=$(lsof -ti tcp:5000 2>/dev/null || true)
-elif command -v fuser &>/dev/null; then
-    PIDS=$(fuser 5000/tcp 2>/dev/null | tr -s ' ' '\n' | grep -v '^$' || true)
-else
-    PIDS=""
+STAMP="$VENV/.requirements"
+if ! cmp -s "$BACKEND/requirements.txt" "$STAMP"; then
+    say "Installing dependencies..."
+    "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check -r "$BACKEND/requirements.txt" \
+        || fail "Dependency install failed. Check your internet connection."
+    cp "$BACKEND/requirements.txt" "$STAMP"
 fi
 
-if [ -n "$PIDS" ]; then
-    for pid in $PIDS; do
-        echo "    Freeing port 5000 (PID $pid)..."
-        kill -9 "$pid" 2>/dev/null || true
-    done
-fi
-echo -e "    ${GREEN}[OK] Port 5000 ready${RESET}"
-echo ""
+command -v nmap >/dev/null 2>&1 || say "nmap is not installed: the dashboard works, network scanning does not (sudo apt install nmap)"
+[ "$(id -u)" = 0 ] || say "Not running as root: scans work without OS detection, passive capture is off. Use sudo for both."
 
-# ── Start backend ────────────────────────────────────────────────
-echo -e "${CYAN}[*] Starting The Open OSINT Board backend...${RESET}"
-cd "$BACKEND"
-"$PYTHON" server.py > /tmp/toob-backend.log 2>&1 &
-BACKEND_PID=$!
-echo -e "    ${GREEN}[OK] Backend process launched (PID $BACKEND_PID)${RESET}"
-echo ""
-
-# ── Cleanup trap — kill backend when script exits ─────────────────
-cleanup() {
-    echo ""
-    echo -e "${CYAN}[*] Stopping backend...${RESET}"
-    kill "$BACKEND_PID" 2>/dev/null || true
-    # Belt-and-suspenders: also free the port
-    if command -v lsof &>/dev/null; then
-        lsof -ti tcp:5000 2>/dev/null | xargs kill -9 2>/dev/null || true
+# Files created while running with sudo should still belong to the user
+give_back() {
+    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_UID:-}" ]; then
+        chown -R "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$VENV" "$BACKEND/data" "$BACKEND/config.json" 2>/dev/null || true
     fi
-    echo -e "    ${GREEN}[OK] Stopped. Goodbye.${RESET}"
-    exit 0
 }
-trap cleanup INT TERM
+trap give_back EXIT
+trap ':' INT TERM       # let the server shut down first, then give_back runs
 
-# ── Wait for backend to respond ──────────────────────────────────
-echo -e "${CYAN}[*] Waiting for backend to initialize...${RESET}"
-TRIES=0
-printf "    "
-
-while true; do
-    TRIES=$((TRIES + 1))
-
-    if [ "$TRIES" -gt 30 ]; then
-        echo ""
-        echo -e "${YELLOW}    [!] Backend slow to start. Opening dashboard anyway.${RESET}"
-        echo "        If feeds show errors, wait 30s and refresh the page."
-        break
-    fi
-
-    if curl -s --max-time 1 http://localhost:5000/api/status > /dev/null 2>&1; then
-        echo ""
-        echo -e "    ${GREEN}[OK] Backend responding (${TRIES}s)${RESET}"
-        break
-    fi
-
-    printf "."
-    sleep 1
-done
-echo ""
-
-# ── Open dashboard ───────────────────────────────────────────────
-echo "  +==================================================+"
-echo "  |  The Open OSINT Board is running!                |"
-echo "  |                                                  |"
-echo "  |  Backend:   http://localhost:5000                |"
-echo "  |  Status:    http://localhost:5000/api/status     |"
-echo "  |                                                  |"
-echo "  |  Opening dashboard in your browser...            |"
-echo "  +==================================================+"
-echo ""
-
-# Detect OS and open browser appropriately
-if command -v xdg-open &>/dev/null; then
-    xdg-open "$FRONTEND" 2>/dev/null &   # Linux
-elif command -v open &>/dev/null; then
-    open "$FRONTEND" 2>/dev/null &        # macOS
-else
-    echo -e "${YELLOW}  Could not auto-open browser. Open this file manually:${RESET}"
-    echo "  $FRONTEND"
+OPEN="--open-browser"
+if [ "$(id -u)" = 0 ]; then
+    OPEN=""             # never start a browser as root
+    say "Open http://localhost:5000 in your browser"
 fi
-
-echo "  Feeds will populate within 15-30 seconds."
-echo "  Keep this window open — closing it stops the backend."
-echo "  Backend log: /tmp/toob-backend.log"
-echo ""
-echo "  Press Ctrl+C to STOP and exit."
-echo ""
-
-# ── Keep alive until Ctrl+C ──────────────────────────────────────
-wait "$BACKEND_PID"
+say "Starting TOOB. Press Ctrl+C to stop."
+"$VENV/bin/python" "$BACKEND/server.py" $OPEN "$@" || true
