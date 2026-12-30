@@ -45,7 +45,7 @@ Nginx users: see `deploy/nginx.conf`.
 
 ## How CVEs are matched
 
-Nmap reports a product and version as a CPE. TOOB finds the CVEs that name it in its own [library](../README.md#the-library), checks the affected version ranges, and flags the ones in CISA KEV. Nothing is sent anywhere. When an update brings new or changed CVEs, known devices are checked again right away, without a new scan.
+Nmap reports a product and version as a CPE. TOOB finds the CVEs that name it in its own [library](MANUAL.md#the-library), checks the affected version ranges, and flags the ones in CISA KEV. Nothing is sent anywhere. When an update brings new or changed CVEs, known devices are checked again right away, without a new scan.
 
 While the library is still filling for the first time, TOOB asks NVD instead, sending product names and versions. You can turn that off in Configuration.
 
