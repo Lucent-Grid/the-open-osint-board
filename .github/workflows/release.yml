@@ -1,0 +1,40 @@
+# Push a tag such as v2.0.0 to test, build TOOB.exe and prepare a draft release.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  build:
+    needs: test
+    runs-on: windows-latest
+    permissions: { contents: write, id-token: write, attestations: write }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - name: Check that the tag matches the version
+        shell: bash
+        run: grep -q "^VERSION = \"${GITHUB_REF_NAME#v}\"" backend/server.py
+      - name: Build
+        run: |
+          pip install -r backend/requirements.txt -r packaging/requirements.txt
+          python -m PyInstaller --noconfirm --distpath . --workpath build/work packaging/toob.spec
+      - name: Check that it starts
+        run: ./packaging/smoke.ps1
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p TOOB && cp -r TOOB.exe library README.md CHANGELOG.md LICENSE docs TOOB/
+          7z a TOOB-windows.zip TOOB
+          sha256sum TOOB-windows.zip TOOB.exe | tee SHA256SUMS.txt
+      - uses: actions/attest-build-provenance@v4
+        with: { subject-path: TOOB-windows.zip }
+      - name: Create the draft release
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          printf '\n**Checksums**\n```\n%s\n```\n' "$(cat SHA256SUMS.txt)" >> notes.md
+          gh release create "$GITHUB_REF_NAME" TOOB-windows.zip SHA256SUMS.txt --draft --title "TOOB ${GITHUB_REF_NAME#v}" --notes-file notes.md

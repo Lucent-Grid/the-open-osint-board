@@ -1,0 +1,9 @@
+name: Idea or new feed
+description: Suggest something
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes: { label: "What would you like to be able to do?" }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: For a new feed, description: "Its address, whether it is free, and what it allows" }

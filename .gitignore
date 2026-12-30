@@ -18,3 +18,14 @@ __pycache__/
 # ── Windows ─────────────────────────────────────────────────────
 Thumbs.db
 desktop.ini
+
+# ── NetPulse / packaging ────────────────────────────────────────
+backend/.venv/
+build/
+TOOB_Data/
+.pytest_cache/
+# The .exe belongs on the GitHub Releases page, not in the repository
+TOOB.exe
+
+# Originals saved before the NetPulse update
+backup_before_netpulse/

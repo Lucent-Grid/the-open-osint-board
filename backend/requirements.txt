@@ -1,6 +1,6 @@
 # The Open OSINT Board — Backend Dependencies
 # Supports: Windows 10, Windows 11, macOS, Linux
-# Requires: Python 3.8 or higher
+# Requires: Python 3.9 or higher
 
 # Core web server
 flask>=3.0.0,<4.0.0
@@ -19,3 +19,12 @@ certifi>=2023.0.0
 
 # Timezone support (needed on Windows — Python's zoneinfo needs tzdata on Win)
 tzdata>=2023.1
+
+# Production web server (multi-user, honours the HTTPS reverse proxy)
+waitress>=3.0.0
+
+# Passive network discovery (NetPulse). On Windows also install Npcap: https://npcap.com
+scapy>=2.5.0
+
+# QR code for setting up two-factor login
+segno>=1.6.0
