@@ -63,7 +63,7 @@ def test_failure_keeps_the_last_list_and_survives_a_restart(cams, monkeypatch, t
     cams.refresh()
     n = len(cams.by_id)
     monkeypatch.setattr(C, "download", lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("https://secret")))
-    cams.refresh(0)
+    cams.refresh(-1)                                                            # -1: also due when the clock has not moved yet
     s = cams.status()
     assert len(cams.by_id) == n and all(x["error"] == "The source did not answer properly" for x in s if x["active"])
     again = Cameras(tmp_path / "cams", {}, lambda: None)
